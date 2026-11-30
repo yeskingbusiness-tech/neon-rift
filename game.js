@@ -2538,7 +2538,7 @@ const EXECUTION_LIMIT = 15;
 const CHAOS_LIMIT = 20;
 const LASTSTAND_LIMIT = 10;
 const OVERDRIVE_LIMIT = 15;
-const CHAOS_MODS = ['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
+const CHAOS_MODS = ['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','RAPID FIRE','VAMPIRE','TITAN'];
 let chaosTimer=null, chaosModIndex=0;
 function updateChaosHud(){
   const el=document.getElementById('chaosHud'), nameEl=document.getElementById('chaosModName');
@@ -2556,6 +2556,12 @@ function applyChaosMod(m){
   addKillFeed(null, `<b style="color:#8a4dff">CHAOS</b> — ${m}`);
   showBanner(m);
   try{ SFX.vote(); }catch(e){}
+  // apply instant effects for TITAN/VAMPIRE
+  if (isChaos()){
+    if (m==='TITAN'){ player.maxHp=150; if(player.hp<150) player.hp=Math.min(150, player.hp+50); updateHealthHUD(); }
+    else if (player.maxHp===150 && m!=='TITAN'){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); }
+    if (m==='VAMPIRE'){ addKillFeed(null, `<b style="color:#ff4d6d">VAMPIRE</b> — heal on hit active`); }
+  }
 }
 function startChaosLoop(){
   if (chaosTimer) { clearInterval(chaosTimer); chaosTimer=null; }
@@ -2571,8 +2577,9 @@ function startChaosLoop(){
     applyChaosMod(CHAOS_MODS[chaosModIndex]);
   }, 20000);
 }
-function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } }
+function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } if(player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); } }
 function chaosDmgMul(){ return (isChaos() && (net.chaosMod==='DOUBLE DAMAGE' || net.chaosMod==='GLASS CANNON')) ? 2 : 1; }
+function tryVampireHeal(){ if(isChaos() && net.chaosMod==='VAMPIRE'){ player.hp=Math.min(player.maxHp, player.hp+4); updateHealthHUD(); } }
 function getChaosDmg(d){ return Math.round(d * chaosDmgMul()); }
 
 // legacy alias
@@ -2912,7 +2919,7 @@ function fireWeapon(){
   if (w.cool > 0 || w.reloading > 0 || switchT > 0) return;
   if (w.ammo <= 0){ SFX.dry(); w.cool = 0.25; if (w.res > 0 && !isJuggSelf()) tryReload(); return; }
   if (isChaos() && net.chaosMod==='INFINITE AMMO') { /* chaos infinite ammo — never consume */ } else if (!isJuggSelf()) w.ammo--; else w.ammo = Math.max(w.ammo, 999); // juggernaut infinite ammo — never consume
-  w.cool = (60 / w.rpm) * (isOverdrive() ? 0.666 : 1);
+  w.cool = (60 / w.rpm) * (isOverdrive() ? 0.666 : 1) * (isChaos() && net.chaosMod==='RAPID FIRE' ? 0.5 : 1);
   S.shotsFired += w.pellets;
   SFX[w.sfx]();
 
@@ -3006,7 +3013,7 @@ function fireWeapon(){
       const dispDmg = isJuggSelf() ? Math.round(dmg * 0.8) : Math.round(dmg);
       spawnDamagePopup(_hitPoint, dispDmg, headshot);
       if (w.kind === 'flame'){ const rpBurn = net.players.get(hitNetId); if (rpBurn) applyBurn(rpBurn, 4, 10); }
-      netSend({ t:'hit', target:hitNetId, dmg:getChaosDmg(dmg), w:weaponIndex, hs:headshot||undefined, burn: w.kind === 'flame' || undefined });
+      netSend({ t:'hit', target:hitNetId, dmg:getChaosDmg(dmg), w:weaponIndex, hs:headshot||undefined, burn: w.kind === 'flame' || undefined }); tryVampireHeal();
     } else if (hitDestructible){
       anyHit = true;
       const dmg = w.dmg * (currentRarity.dmg || 1);
@@ -3258,7 +3265,7 @@ function explodePlayerShot(ps, point){
     const direct = ps.direct === rp.id;
     if (!direct && !r) continue;
     const dmg = ((direct ? ps.dmg : 0) + (r ? ps.splash.dmg * (direct ? 1 : Math.max(0.2, 1 - d / r)) : 0)) * mult;
-    netSend({ t:'hit', target:rp.id, dmg:getChaosDmg(dmg) });
+    netSend({ t:'hit', target:rp.id, dmg:getChaosDmg(dmg) }); tryVampireHeal();
     spawnDamagePopup(rp.group.position.clone().add(_psUp), Math.round(dmg), false);
   }
   if (ps.direct && net.on) showHitmarker(true);
@@ -6365,7 +6372,7 @@ function updatePlayer(dt, now){
   const jumpHeldNow = !!bindDown('jump');
   if (jumpHeldNow && !jumpPollPrev && (player.jumpBufferT || 0) < 0.22) player.jumpBufferT = 0.22;
   jumpPollPrev = jumpHeldNow;
-  const grav = ( (mode==='solo' && S.mutator==='LOW GRAVITY') || (isChaos() && (net.chaosMod==='LOW GRAVITY' || net.chaosMod==='REVERSE GRAVITY')) ) ? 9 : 21;
+  const grav = ( (mode==='solo' && S.mutator==='LOW GRAVITY') || (isChaos() && net.chaosMod==='LOW GRAVITY') ) ? 9 : 21;
   player.vel.y -= grav * dt;
   player.jumpBufferT = Math.max(0, (player.jumpBufferT || 0) - dt);
   if (player.grounded){ player.coyoteT = 0.12; player.airJumpsUsed = 0; }

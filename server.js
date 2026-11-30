@@ -444,7 +444,7 @@ function startRound(map){
   // CHAOS: random modifier every 20s, start immediately with random
   if (gameMode === 'chaos'){
     if (global.chaosTimer) clearInterval(global.chaosTimer);
-    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
+    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','RAPID FIRE','VAMPIRE','TITAN'];
     let idx=Math.floor(Math.random()*mods.length);
     broadcast({ t:'chaos', mod:mods[idx] });
     console.log(`[chaos] start modifier ${mods[idx]}`);
@@ -680,7 +680,7 @@ wss.on('connection', (ws, req) => {
   // CHAOS: random modifier every 20s, start immediately with random
   if (gameMode === 'chaos'){
     if (global.chaosTimer) clearInterval(global.chaosTimer);
-    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
+    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','RAPID FIRE','VAMPIRE','TITAN'];
     let idx=Math.floor(Math.random()*mods.length);
     global.chaosMod=mods[idx];
     broadcast({ t:'chaos', mod:global.chaosMod });
