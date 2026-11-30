@@ -2540,23 +2540,40 @@ const LASTSTAND_LIMIT = 10;
 const OVERDRIVE_LIMIT = 15;
 const CHAOS_MODS = ['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
 let chaosTimer=null, chaosModIndex=0;
+function updateChaosHud(){
+  const el=document.getElementById('chaosHud'), nameEl=document.getElementById('chaosModName');
+  if (!el) return;
+  if (isChaos() && net.chaosMod){
+    el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
+    if (nameEl) nameEl.textContent = net.chaosMod;
+  } else {
+    el.classList.remove('show'); setTimeout(()=>{ if (!isChaos() || !net.chaosMod) el.classList.add('hidden'); }, 300);
+  }
+}
+function applyChaosMod(m){
+  net.chaosMod = m;
+  updateChaosHud();
+  addKillFeed(null, `<b style="color:#8a4dff">CHAOS</b> — ${m}`);
+  showBanner(m);
+  try{ SFX.vote(); }catch(e){}
+}
 function startChaosLoop(){
   if (chaosTimer) { clearInterval(chaosTimer); chaosTimer=null; }
   if (!isChaos()) return;
-  net.chaosMod = CHAOS_MODS[0];
-  chaosModIndex=0;
-  addKillFeed(null, `<b style="color:#8a4dff">CHAOS MODIFIER</b> — ${net.chaosMod}`);
+  // start immediately with random modifier for solo/fallback; LAN uses server broadcast
+  chaosModIndex=Math.floor(Math.random()*CHAOS_MODS.length);
+  applyChaosMod(CHAOS_MODS[chaosModIndex]);
+  // LAN: server is authoritative (20s), client just displays; local timer only for solo/test
+  if (net.on) return;
   chaosTimer = setInterval(()=>{
     if (!isChaos() || !S.started || S.dead || net.voteActive){ clearInterval(chaosTimer); chaosTimer=null; return; }
-    chaosModIndex = (chaosModIndex+1) % CHAOS_MODS.length;
-    net.chaosMod = CHAOS_MODS[chaosModIndex];
-    addKillFeed(null, `<b style="color:#8a4dff">CHAOS SHIFT</b> — ${net.chaosMod}`);
-    showBanner(net.chaosMod);
-    SFX.vote();
-    // apply simple effects: low gravity handled in physics check, double damage handled in hit, speed handled via speedMul extension for chaos speed surge
-  }, 30000);
+    chaosModIndex=Math.floor(Math.random()*CHAOS_MODS.length);
+    applyChaosMod(CHAOS_MODS[chaosModIndex]);
+  }, 20000);
 }
-function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } }
+function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } }
+function chaosDmgMul(){ return (isChaos() && (net.chaosMod==='DOUBLE DAMAGE' || net.chaosMod==='GLASS CANNON')) ? 2 : 1; }
+function getChaosDmg(d){ return Math.round(d * chaosDmgMul()); }
 
 // legacy alias
 const TARGET_LIMIT = 10;
@@ -2894,7 +2911,7 @@ function fireWeapon(){
   const w = CW();
   if (w.cool > 0 || w.reloading > 0 || switchT > 0) return;
   if (w.ammo <= 0){ SFX.dry(); w.cool = 0.25; if (w.res > 0 && !isJuggSelf()) tryReload(); return; }
-  if (!isJuggSelf()) w.ammo--; else w.ammo = Math.max(w.ammo, 999); // juggernaut infinite ammo — never consume
+  if (isChaos() && net.chaosMod==='INFINITE AMMO') { /* chaos infinite ammo — never consume */ } else if (!isJuggSelf()) w.ammo--; else w.ammo = Math.max(w.ammo, 999); // juggernaut infinite ammo — never consume
   w.cool = (60 / w.rpm) * (isOverdrive() ? 0.666 : 1);
   S.shotsFired += w.pellets;
   SFX[w.sfx]();
@@ -2989,7 +3006,7 @@ function fireWeapon(){
       const dispDmg = isJuggSelf() ? Math.round(dmg * 0.8) : Math.round(dmg);
       spawnDamagePopup(_hitPoint, dispDmg, headshot);
       if (w.kind === 'flame'){ const rpBurn = net.players.get(hitNetId); if (rpBurn) applyBurn(rpBurn, 4, 10); }
-      netSend({ t:'hit', target:hitNetId, dmg, w:weaponIndex, hs:headshot||undefined, burn: w.kind === 'flame' || undefined });
+      netSend({ t:'hit', target:hitNetId, dmg:getChaosDmg(dmg), w:weaponIndex, hs:headshot||undefined, burn: w.kind === 'flame' || undefined });
     } else if (hitDestructible){
       anyHit = true;
       const dmg = w.dmg * (currentRarity.dmg || 1);
@@ -3144,7 +3161,7 @@ function stepHazards(dt){
       if (net.on) for (const rp of net.players.values()){
         if (isTeammate(rp) || !rp.group.visible) continue;
         const d = Math.hypot(rp.group.position.x - hz.pos.x, rp.group.position.z - hz.pos.z);
-        if (d <= hz.r) netSend({ t:'hit', target:rp.id, dmg:Math.round(tick) });
+        if (d <= hz.r) netSend({ t:'hit', target:rp.id, dmg:getChaosDmg(tick) });
       }
     }
   }
@@ -3241,7 +3258,7 @@ function explodePlayerShot(ps, point){
     const direct = ps.direct === rp.id;
     if (!direct && !r) continue;
     const dmg = ((direct ? ps.dmg : 0) + (r ? ps.splash.dmg * (direct ? 1 : Math.max(0.2, 1 - d / r)) : 0)) * mult;
-    netSend({ t:'hit', target:rp.id, dmg:Math.round(dmg) });
+    netSend({ t:'hit', target:rp.id, dmg:getChaosDmg(dmg) });
     spawnDamagePopup(rp.group.position.clone().add(_psUp), Math.round(dmg), false);
   }
   if (ps.direct && net.on) showHitmarker(true);
@@ -3480,7 +3497,7 @@ function explodeAt(pos){
   if (net.on) for (const [pid, rp] of net.players){
     if (isTeammate(rp) || !rp.group.visible) continue;
     const d = rp.group.position.distanceTo(pos);
-    if (d < R) netSend({ t:'hit', target:pid, dmg:Math.round(120 * (1 - d/R)) });
+    if (d < R) netSend({ t:'hit', target:pid, dmg:getChaosDmg(120 * (1 - d/R)) });
   }
   // self-damage if too close
   const selfD = Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z);
@@ -5234,6 +5251,15 @@ function connectNet(){
         if (meJ) net.myScore = meJ.score;
         syncLadderWeapon();
         break;
+      case 'chaos':{
+        net.chaosMod = m.mod || CHAOS_MODS[Math.floor(Math.random()*CHAOS_MODS.length)];
+        updateChaosHud();
+        addKillFeed(null, `<b style="color:#8a4dff">CHAOS</b> — ${net.chaosMod}`);
+        showBanner(net.chaosMod);
+        try{ SFX.vote(); }catch(e){}
+        updateTopHUD(); updateScoreboardHUD();
+        break;
+      }
       case 'infectWin':
         addKillFeed(null, m.winner === 'survivors' ? '<b style="color:#4aa0ff">SURVIVORS HOLD</b> — OUTLASTED 1:30' : '<b style="color:#2fd04a">INFECTED TAKE ALL</b>');
         showBanner(m.winner === 'survivors' ? 'SURVIVORS HOLD' : 'INFECTED SWARM');
@@ -6305,7 +6331,8 @@ function updatePlayer(dt, now){
   const juggSpeedMul = (isJugg() && net.isJuggernaut) ? 0.75 : 1; // juggernaut slow
   const mutSpeedMul = (mode==='solo' && S.mutator==='DOUBLE SPEED') ? 1.75 : 1;
   const overdriveSpeedMul = isOverdrive() ? 1.5 : 1;
-  const speedMul = (knifeMode ? currentKnifeDef().speedMul : 1) * infSpeedMul * juggSpeedMul * mutSpeedMul * overdriveSpeedMul;  // knife +5%, golden shank +15% move speed, zombies +14%, jugg -25%, mutator, overdrive +50%
+  const chaosSpeedMul = (isChaos() && net.chaosMod==='SPEED SURGE') ? 1.5 : 1;
+  const speedMul = (knifeMode ? currentKnifeDef().speedMul : 1) * infSpeedMul * juggSpeedMul * mutSpeedMul * overdriveSpeedMul * chaosSpeedMul;  // knife +5%, golden shank +15% move speed, zombies +14%, jugg -25%, mutator, overdrive +50%, chaos speed surge
   const speed = (ads ? 3.6 : player.crouched ? 3.1 : (sprinting ? 8.4 : 5.7)) * speedMul;
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   let wx = 0, wz = 0;
@@ -6338,7 +6365,7 @@ function updatePlayer(dt, now){
   const jumpHeldNow = !!bindDown('jump');
   if (jumpHeldNow && !jumpPollPrev && (player.jumpBufferT || 0) < 0.22) player.jumpBufferT = 0.22;
   jumpPollPrev = jumpHeldNow;
-  const grav = (mode==='solo' && S.mutator==='LOW GRAVITY') ? 9 : 21;
+  const grav = ( (mode==='solo' && S.mutator==='LOW GRAVITY') || (isChaos() && (net.chaosMod==='LOW GRAVITY' || net.chaosMod==='REVERSE GRAVITY')) ) ? 9 : 21;
   player.vel.y -= grav * dt;
   player.jumpBufferT = Math.max(0, (player.jumpBufferT || 0) - dt);
   if (player.grounded){ player.coyoteT = 0.12; player.airJumpsUsed = 0; }

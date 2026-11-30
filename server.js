@@ -441,20 +441,22 @@ function startRound(map){
     if (juggScoreTimer){ clearInterval(juggScoreTimer); juggScoreTimer = null; }
     juggernautId = 0;
   }
-  // CHAOS: periodic modifier broadcast
+  // CHAOS: random modifier every 20s, start immediately with random
   if (gameMode === 'chaos'){
     if (global.chaosTimer) clearInterval(global.chaosTimer);
-    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','GLASS CANNON'];
-    let idx=0;
+    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
+    let idx=Math.floor(Math.random()*mods.length);
     broadcast({ t:'chaos', mod:mods[idx] });
+    console.log(`[chaos] start modifier ${mods[idx]}`);
     global.chaosTimer=setInterval(()=>{
       if (!roundActive || gameMode !== 'chaos'){ clearInterval(global.chaosTimer); global.chaosTimer=null; return; }
-      idx=(idx+1)%mods.length;
+      idx=Math.floor(Math.random()*mods.length);
       broadcast({ t:'chaos', mod:mods[idx] });
       console.log(`[chaos] modifier ${mods[idx]}`);
-    }, 30000);
+    }, 20000);
   } else {
     if (global.chaosTimer){ clearInterval(global.chaosTimer); global.chaosTimer=null; }
+    global.chaosMod=null;
   }
   // LAST STAND: one life tracking
   if (gameMode === 'laststand'){
@@ -675,8 +677,21 @@ wss.on('connection', (ws, req) => {
           // assist ledger: everyone who lands damage earns a line; a heal or 5 quiet seconds ends your claim
           if (!tgt.dmgLog) tgt.dmgLog = new Map();
           tgt.dmgLog.set(id, Date.now());
-          let dmgOut = Math.min(Number(m.dmg) || 0, 200);
-          if (p.isJugg) dmgOut = Math.round(dmgOut * 0.8); // juggernaut does 20% less damage
+  // CHAOS: random modifier every 20s, start immediately with random
+  if (gameMode === 'chaos'){
+    if (global.chaosTimer) clearInterval(global.chaosTimer);
+    const mods=['LOW GRAVITY','DOUBLE DAMAGE','SPEED SURGE','INFINITE AMMO','GLASS CANNON','REVERSE GRAVITY'];
+    let idx=Math.floor(Math.random()*mods.length);
+    global.chaosMod=mods[idx];
+    broadcast({ t:'chaos', mod:global.chaosMod });
+    console.log(`[chaos] start modifier ${global.chaosMod}`);
+    global.chaosTimer=setInterval(()=>{
+      if (!roundActive || gameMode !== 'chaos'){ clearInterval(global.chaosTimer); global.chaosTimer=null; return; }
+      idx=Math.floor(Math.random()*mods.length);
+      global.chaosMod=mods[idx];
+      broadcast({ t:'chaos', mod:global.chaosMod });
+      console.log(`[chaos] modifier ${global.chaosMod}`);
+    }, 20000);
           send(tgt.ws, { t:'hit', from:id, dmg:dmgOut, knife:!!m.knife, hs:!!m.hs, w:(typeof m.w==='number'?m.w:p.lastWeapon), burn:!!m.burn });
         }
         break;
