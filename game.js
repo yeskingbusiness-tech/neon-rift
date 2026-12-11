@@ -2612,6 +2612,7 @@ function applyChaosMod(m){
     if (m.includes('NO RELOAD')) addKillFeed(null, `<b style="color:#8a4dff">NO RELOAD</b> — instant reload`);
     if (m.includes('GLASS CANNON')) addKillFeed(null, `<b style="color:#ffd07a">GLASS CANNON</b> — 50HP but 2× dmg`);
     if (m.includes('TITAN')) addKillFeed(null, `<b style="color:#ff4d2e">TITAN</b> 150HP 1.32× scale -8% speed`);
+    if (m.includes('EXPLOSIVE ROUNDS')) addKillFeed(null, `<b style="color:#ff4a10">EXPLOSIVE</b> — every shot booms 5.8m`);
     if (m.includes('GIANT SLAYER')) addKillFeed(null, `<b style="color:#ff7a3c">GIANT</b> 1.65× scale +30% dmg`);
     if (m.includes('TINY TERROR')) addKillFeed(null, `<b style="color:#7dff8a">TINY</b> 0.58× hitbox +10% speed`);
     if (m.includes('ICE FLOOR')) addKillFeed(null, `<b style="color:#8ae0ff">ICE FLOOR</b> — low friction`);
@@ -3184,9 +3185,12 @@ function spawnSmoke(pos, n){
   }
 }
 function spawnExplosion(pos){
-  spawnSparks(pos, 0xffa040, 22);
-  spawnSparks(pos, 0xff4060, 10);
-  spawnSmoke(pos, 5);
+  const big = chaosHas('EXPLOSIVE ROUNDS');
+  spawnSparks(pos, 0xffa040, big?34:22);
+  spawnSparks(pos, 0xff4060, big?18:10);
+  spawnSparks(pos, 0xffd040, big?16:0);
+  spawnSmoke(pos, big?9:5);
+  if(big){ spawnRing(pos.clone(), 0xff6a00); }
   SFX.explode();
 }
 
@@ -3217,12 +3221,21 @@ const SHOT_STYLE = {
 function spawnPlayerProjectile(origin, dir, w){
   const st = SHOT_STYLE[w.kind] || SHOT_STYLE.gl;
   const mat = new THREE.MeshBasicMaterial({ color: st.color });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(st.radius, 8, 8), mat);
+  if (chaosHas('EXPLOSIVE ROUNDS')){
+    mat.color.setHex(0xff4a10); mat.emissive = new THREE.Color(0xff4a10); mat.emissiveIntensity = 0.9;
+    m.scale.setScalar(1.45);
+  }
   m.position.copy(origin).addScaledVector(dir, 0.9);
   scene.add(m);
   const sp = (w.splash && w.splash.speed) || st.speed;
   const gv = (w.splash && w.splash.grav != null) ? w.splash.grav : st.grav;
-  playerShots.push({ mesh:m, vel:dir.clone().multiplyScalar(sp), grav:gv, kind:w.kind, splash:w.splash, dmg:w.dmg, life:6, direct:null, weapon:w });
+  let splashOut = w.splash ? {...w.splash} : null;
+  if (chaosHas('EXPLOSIVE ROUNDS')){
+    splashOut = splashOut || { r:5.2, dmg:42 };
+    splashOut.r = Math.max(splashOut.r, 5.8);
+    splashOut.dmg = Math.max(splashOut.dmg||0, 42);
+  }
+  playerShots.push({ mesh:m, vel:dir.clone().multiplyScalar(sp), grav:gv, kind:w.kind, splash:splashOut, dmg:w.dmg, life:6, direct:null, weapon:w });
 }
 
 /* another runner's ordnance should LOOK the same as your own — same ball, same arc, same boom —
@@ -3242,14 +3255,24 @@ function spawnRemoteProjectileVisual(origin, endPoint, w){
 }
 function explodeVisualShot(ps, point){
   const pos = point || ps.mesh.position.clone();
-  if (!(ps.splash && ps.splash.r)){
+  const explosive = chaosHas('EXPLOSIVE ROUNDS');
+  if (!(ps.splash && ps.splash.r) && !explosive){
     spawnSparks(pos, ps.kind === 'arrow' ? 0xe8dcb0 : 0x66ffe0, 14); SFX.plasma();
-  } else if (ps.kind === 'snowball'){
+  } else if (ps.kind === 'snowball' && !explosive){
     spawnSparks(pos, 0xf4f8ff, 28);
     spawnRing(pos.clone(), 0xdfefff);
     SFX.plasma();
   } else {
     spawnExplosion(pos);
+    if (explosive){
+      spawnExplosion(pos.clone().add(new THREE.Vector3(0,0.25,0)));
+      spawnRing(pos.clone(), 0xff6a00);
+      spawnRing(pos.clone().add(new THREE.Vector3(0,0.08,0)), 0xffd040);
+      spawnSparks(pos, 0xff6040, 18);
+      spawnSparks(pos, 0xffd040, 14);
+      try{ SFX.bigBoom(); }catch(e){}
+      flashTimer=Math.max(flashTimer,0.18); flashLight.intensity=Math.max(flashLight.intensity,12);
+    }
     if (ps.kind === 'rocket'){ SFX.bigBoom(); spawnSparks(pos, 0xffd040, 12); }
     if (ps.splash && ps.splash.hazard) igniteHazard(pos, ps.splash.hazard, true);
   }
@@ -3354,20 +3377,35 @@ function stepBurns(dt){
 const _psDir = new THREE.Vector3(), _psUp = new THREE.Vector3(0, 1.45, 0), _psC = new THREE.Vector3(), _psSeg = new THREE.Vector3();
 function explodePlayerShot(ps, point){
   const pos = point || ps.mesh.position.clone();
+  const explosive = chaosHas('EXPLOSIVE ROUNDS');
   window.__lastBoom = { x:+pos.x.toFixed(2), y:+pos.y.toFixed(2), z:+pos.z.toFixed(2), direct:!!ps.direct, kind:ps.kind, r:(ps.splash && ps.splash.r) || 0 };
   const mult = currentRarity.dmg || 1;
-  if (!(ps.splash && ps.splash.r)){                          // direct-hit ballistics pop, they don't boom
+  if (!(ps.splash && ps.splash.r) && !explosive){                          // direct-hit ballistics pop, they don't boom
     spawnSparks(pos, ps.kind === 'arrow' ? 0xe8dcb0 : 0x66ffe0, 14); SFX.plasma();
-  } else if (ps.kind === 'snowball'){
+  } else if (ps.kind === 'snowball' && !explosive){
     spawnSparks(pos, 0xf4f8ff, 28);
     spawnRing(pos.clone(), 0xdfefff);
     SFX.plasma();
   } else {
     spawnExplosion(pos);
+    if (explosive){
+      spawnExplosion(pos.clone().add(new THREE.Vector3(0,0.25,0)));
+      spawnRing(pos.clone(), 0xff6a00);
+      spawnRing(pos.clone().add(new THREE.Vector3(0,0.08,0)), 0xffd040);
+      spawnSparks(pos, 0xff6040, 18);
+      spawnSparks(pos, 0xffd040, 14);
+      try{ SFX.bigBoom(); }catch(e){}
+      flashTimer=Math.max(flashTimer,0.18); flashLight.intensity=Math.max(flashLight.intensity,12);
+    }
     if (ps.kind === 'rocket'){ SFX.bigBoom(); spawnSparks(pos, 0xffd040, 12); }
     if (ps.splash && ps.splash.hazard) igniteHazard(pos, ps.splash.hazard);
+    if (explosive && !(ps.splash && ps.splash.r)){
+      // explosive rounds: give every non-splash shot an extra splash damage
+      ps.splash = ps.splash || { r:5.2, dmg:42 };
+    }
   }
-  const r = (ps.splash && ps.splash.r) || 0;
+  let r = (ps.splash && ps.splash.r) || 0;
+  if (explosive) r = Math.max(r, 5.8);
   for (const e of enemies){
     if (e.dead) continue;
     const d = e.group.position.distanceTo(pos); if (r && d > r + 0.4) continue;
