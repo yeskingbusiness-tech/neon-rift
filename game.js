@@ -3221,6 +3221,7 @@ const SHOT_STYLE = {
 function spawnPlayerProjectile(origin, dir, w){
   const st = SHOT_STYLE[w.kind] || SHOT_STYLE.gl;
   const mat = new THREE.MeshBasicMaterial({ color: st.color });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(st.radius, 8, 8), mat);
   if (chaosHas('EXPLOSIVE ROUNDS')){
     mat.color.setHex(0xff4a10); mat.emissive = new THREE.Color(0xff4a10); mat.emissiveIntensity = 0.9;
     m.scale.setScalar(1.45);
