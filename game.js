@@ -2625,6 +2625,8 @@ function applyChaosMod(m){
       if(m.includes('MIRROR WORLD')){ if(cv) cv.style.transform='scaleX(-1)'; window._mirrorOn=true; }
       else { if(cv) cv.style.removeProperty('transform'); window._mirrorOn=false; }
     } catch(e){}
+    updateGhostTags();
+    updateGhostTags();
   } else {
     if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; }
     if(chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; }
@@ -2668,6 +2670,7 @@ function chaosBouncy(){ return chaosHas('BOUNCY SHOTS'); }
 function chaosTiny(){ return chaosHas('TINY TERROR'); }
 function chaosGiant(){ return chaosHas('GIANT SLAYER'); }
 function chaosMirror(){ return chaosHas('MIRROR WORLD'); }
+function updateGhostTags(){ const hide=chaosGhost(); for(const rp of net.players.values()){ try{ if(rp.tag) rp.tag.visible=!hide; }catch(e){} } }
 
 // legacy alias
 const TARGET_LIMIT = 10;
@@ -5050,7 +5053,7 @@ function connectNet(){
             // restore local player appearance to what you had equipped before infection
             try { applyLocalSkinAppearance(); } catch(e){}
             // zombies were faster / had less HP — restore defaults
-            player.maxHp = 100; if (player.hp > 100) player.hp = 100; updateHealthHUD(); updateAmmoHUD();
+            player.maxHp = chaosHas('TITAN')?150:100; if (player.hp > player.maxHp) player.hp = player.maxHp; updateHealthHUD(); updateAmmoHUD();
             if (knifeLocked() && !isKnifeFight() && !isInfect()){ /* keep blade if golden etc */ }
           }
         }
@@ -5402,7 +5405,7 @@ function connectNet(){
           applyJuggSkin();
           if (net.isJuggernaut){ const hp=currentJuggHp(); player.maxHp=hp; player.hp=hp; updateHealthHUD(); showBanner('YOU ARE THE JUGGERNAUT '+hp+'HP'); SFX.kill(); }
           else {
-            player.maxHp=100; if(player.hp> currentJuggHp()) player.hp=100; updateHealthHUD(); showBanner('HUNTER — KILL THE JUGGERNAUT');
+            player.maxHp=chaosHas('TITAN')?150:100; if(player.hp> player.maxHp) player.hp=player.maxHp; updateHealthHUD(); showBanner('HUNTER — KILL THE JUGGERNAUT');
             // died as juggernaut but still holding minigun — force proper hunter gun (backup or random)
             if (weaponIndex === JUGG_MG_INDEX){
               try { equipLadderTier(net.myScore||0, {quiet:true}); } catch(e){}
@@ -5424,11 +5427,8 @@ function connectNet(){
         syncLadderWeapon();
         break;
       case 'chaos':{
-        net.chaosMod = m.mod || CHAOS_MODS[Math.floor(Math.random()*CHAOS_MODS.length)];
-        updateChaosHud();
-        addKillFeed(null, `<b style="color:#8a4dff">CHAOS</b> — ${net.chaosMod}`);
-        showBanner(net.chaosMod);
-        try{ SFX.vote(); }catch(e){}
+        const mod = m.mod || CHAOS_MODS[Math.floor(Math.random()*CHAOS_MODS.length)];
+        applyChaosMod(mod);
         updateTopHUD(); updateScoreboardHUD();
         break;
       }
@@ -5529,6 +5529,7 @@ function respawnDMPlayer(silent=false){
   player.vel.set(0, 0, 0);
   // infection zombies have slightly less health; juggernaut HP 200+50*players; one-shot has 1HP (instant kill)
   if (isOneShot()){ player.maxHp = 1; } else if (isInfect() && net.infected){ player.maxHp = 80; } else if (isJugg() && net.isJuggernaut){ player.maxHp = currentJuggHp(); } else { player.maxHp = 100; }
+  if (chaosHas('TITAN')){ player.maxHp = 150; }
   player.hp = player.maxHp;
   netSend({ t:'spawn' });
   S.dead = false;
@@ -6465,6 +6466,7 @@ function drawMinimap(){
     } else { $('minimapWrap')?.classList.remove('reveal'); }
   }
   for (const rp of net.players.values()){
+    if (chaosGhost()) continue; // GHOST VEIL hides map locations
     if (!rp.group.visible) continue;
     const [x,z] = toMap(rp.group.position.x, rp.group.position.z);
     const isRevealed = revealId && rp.id===revealId;
@@ -6564,6 +6566,9 @@ function updatePlayer(dt, now){
   jumpPollPrev = jumpHeldNow;
   const grav = ( (mode==='solo' && S.mutator==='LOW GRAVITY') || chaosHas('LOW GRAVITY') ) ? 9 : 21;
   dt *= chaosTimeScale(); // SLOW MO 0.45x
+  // TITAN enforcement — ensure maxHp sticks even if other system reset it
+  if(chaosHas('TITAN') && player.maxHp!==150){ player.maxHp=150; if(player.hp<100) player.hp=Math.min(150, player.hp+50); updateHealthHUD(); }
+  if(!chaosHas('TITAN') && player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); }
   player.vel.y -= grav * dt;
   player.jumpBufferT = Math.max(0, (player.jumpBufferT || 0) - dt);
   if (player.grounded){ player.coyoteT = 0.12; player.airJumpsUsed = 0; }
