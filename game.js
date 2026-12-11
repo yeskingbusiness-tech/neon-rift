@@ -2626,7 +2626,6 @@ function applyChaosMod(m){
       else { if(cv) cv.style.removeProperty('transform'); window._mirrorOn=false; }
     } catch(e){}
     updateGhostTags();
-    updateGhostTags();
   } else {
     if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; }
     if(chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; }
@@ -2655,6 +2654,7 @@ function startChaosLoop(){
 function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } if(player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); } if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; } if(chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; } // reset scale/mirror
   try { player.scale=1; scene.scale?.set?.(1,1,1); document.body.style.transform=''; } catch(e){}
   try { if(window._mirrorOn){ document.getElementById('gameCanvas')?.style.removeProperty('transform'); window._mirrorOn=false; } }catch(e){}
+  try{ for(const rp of net.players.values()) if(rp.tag) rp.tag.visible=true; }catch(e){}
 }
 let chaosDrainInt=null, chaosRegenInt=null;
 function chaosHas(n){ return isChaos() && net.chaosMod && net.chaosMod.includes(n); }
@@ -2670,6 +2670,7 @@ function chaosBouncy(){ return chaosHas('BOUNCY SHOTS'); }
 function chaosTiny(){ return chaosHas('TINY TERROR'); }
 function chaosGiant(){ return chaosHas('GIANT SLAYER'); }
 function chaosMirror(){ return chaosHas('MIRROR WORLD'); }
+function chaosSpeedMulExtra(){ let m=1; if(chaosHas('TINY TERROR')) m*=1.1; if(chaosHas('GIANT SLAYER')) m*=0.85; if(chaosHas('SLOW MO')) m*=0.45; return m; }
 function updateGhostTags(){ const hide=chaosGhost(); for(const rp of net.players.values()){ try{ if(rp.tag) rp.tag.visible=!hide; }catch(e){} } }
 
 // legacy alias
