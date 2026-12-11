@@ -266,6 +266,11 @@ body.mut-dark { filter:contrast(1.1) brightness(.85); }
   #minimapWrap.reveal { box-shadow:0 0 18px rgba(255,50,50,.6); border:1px solid rgba(255,50,50,.5) !important; }
   @keyframes streakAnim { 0%{opacity:0; transform:translateX(-50%) scale(1.6);} 12%{opacity:1; transform:translateX(-50%) scale(1);} 75%{opacity:1;} 100%{opacity:0;} }
 
+  /* ICE FLOOR visual — pale blue tint on canvas + foggy overlay */
+  body.iceFloor #game { filter: brightness(1.08) contrast(1.05) saturate(0.85) hue-rotate(180deg); }
+  body.iceFloor #staticVignette { background: radial-gradient(ellipse at center, transparent 40%, rgba(140,200,255,.45) 100%) !important; }
+  body.iceFloor #hud { text-shadow: 0 0 6px rgba(120,200,255,.5); }
+
   /* random weapon rotation toast */
   #weaponRoll { position:absolute; top:38%; left:50%; transform:translateX(-50%); min-width:360px; padding:12px 24px; text-align:center;
     background:linear-gradient(90deg, rgba(44,242,255,.06), rgba(255,154,60,.12), rgba(44,242,255,.06));

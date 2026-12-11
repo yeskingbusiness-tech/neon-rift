@@ -2594,16 +2594,24 @@ function applyChaosMod(m){
   addKillFeed(null, `<b style="color:#8a4dff">CHAOS</b> — ${m}`);
   showBanner(m);
   try{ SFX.vote(); }catch(e){}
-  // instant effects — handles double
+  // instant effects — handles double — unified health calc
   if (isChaos()){
-    if (m.includes('TITAN')){ player.maxHp=150; if(player.hp<150) player.hp=Math.min(150, player.hp+50); updateHealthHUD(); }
-    else if (player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); }
+    const wantMax = chaosMaxHp(m);
+    if (player.maxHp !== wantMax){
+      const prevMax = player.maxHp;
+      player.maxHp = wantMax;
+      if (wantMax > prevMax) player.hp = Math.min(wantMax, player.hp + (wantMax - prevMax));
+      else if (player.hp > wantMax) player.hp = wantMax;
+      updateHealthHUD();
+    }
     if (m.includes('VAMPIRE')){ addKillFeed(null, `<b style="color:#ff4d6d">VAMPIRE</b> — heal on hit active`); }
     if (m.includes('GHOST VEIL')) addKillFeed(null, `<b style="color:#8a4dff">GHOST VEIL</b> — semi-invisible`);
     if (m.includes('BOUNCY SHOTS')) addKillFeed(null, `<b style="color:#8a4dff">BOUNCY</b> — shots ricochet`);
     if (m.includes('SLOW MO')) addKillFeed(null, `<b style="color:#8a4dff">SLOW MO</b> — 0.45× time`);
     if (m.includes('HIGH JUMP')) addKillFeed(null, `<b style="color:#8a4dff">HIGH JUMP</b> — 1.85× jump`);
     if (m.includes('NO RELOAD')) addKillFeed(null, `<b style="color:#8a4dff">NO RELOAD</b> — instant reload`);
+    if (m.includes('GLASS CANNON')) addKillFeed(null, `<b style="color:#ffd07a">GLASS CANNON</b> — 50HP but 2× dmg`);
+    if (m.includes('TITAN')) addKillFeed(null, `<b style="color:#ff4d2e">TITAN</b> 150HP 1.32× scale -8% speed`);
     if (m.includes('GIANT SLAYER')) addKillFeed(null, `<b style="color:#ff7a3c">GIANT</b> 1.65× scale +30% dmg`);
     if (m.includes('TINY TERROR')) addKillFeed(null, `<b style="color:#7dff8a">TINY</b> 0.58× hitbox +10% speed`);
     if (m.includes('ICE FLOOR')) addKillFeed(null, `<b style="color:#8ae0ff">ICE FLOOR</b> — low friction`);
@@ -2613,7 +2621,7 @@ function applyChaosMod(m){
     if (chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; }
     if (m.includes('HEALTH DRAIN')){
       addKillFeed(null, `<b style="color:#ff3b57">HEALTH DRAIN</b> — -1.2/s`);
-      chaosDrainInt=setInterval(()=>{ if(!isChaos()||!chaosHas('HEALTH DRAIN')||S.dead) return; player.hp=Math.max(0, player.hp-1.2); updateHealthHUD(); if(player.hp<=0 && !S.dead) damagePlayer(1,null); }, 900);
+      chaosDrainInt=setInterval(()=>{ if(!isChaos()||!chaosHas('HEALTH DRAIN')||S.dead) return; player.hp=Math.max(0, player.hp-3.5); player.lastDamage=performance.now(); updateHealthHUD(); if(player.hp<=0 && !S.dead) damagePlayer(1,null); }, 700);
     }
     if (m.includes('REGEN AURA')){
       addKillFeed(null, `<b style="color:#2fd04a">REGEN AURA</b> — +2/s`);
@@ -2625,6 +2633,19 @@ function applyChaosMod(m){
       if(m.includes('MIRROR WORLD')){ if(cv) cv.style.transform='scaleX(-1)'; window._mirrorOn=true; }
       else { if(cv) cv.style.removeProperty('transform'); window._mirrorOn=false; }
     } catch(e){}
+    // ICE FLOOR visuals — tint floor + add class
+    try{
+      const isIce = m.includes('ICE FLOOR');
+      // find floor mesh via worldGroup children (first large plane)
+      if(isIce){
+        document.body.classList.add('iceFloor');
+        // tint fog/overlay via css
+        if(typeof scene!=='undefined' && scene.fog) scene.fog.color.setHex(0xaaddff);
+      } else {
+        document.body.classList.remove('iceFloor');
+        if(typeof scene!=='undefined' && scene.fog) scene.fog.color.setHex(0x05070c);
+      }
+    }catch(e){}
     updateGhostTags();
   } else {
     if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; }
@@ -2651,8 +2672,11 @@ function startChaosLoop(){
     applyChaosMod(pickChaosMod());
   }, 15000);
 }
-function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } if(player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); } if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; } if(chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; } // reset scale/mirror
-  try { player.scale=1; scene.scale?.set?.(1,1,1); document.body.style.transform=''; } catch(e){}
+function stopChaosLoop(){ if (chaosTimer){ clearInterval(chaosTimer); chaosTimer=null; } const el=document.getElementById('chaosHud'); if(el){ el.classList.remove('show'); el.classList.add('hidden'); } if(player.maxHp!==100){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); } if(chaosDrainInt){ clearInterval(chaosDrainInt); chaosDrainInt=null; } if(chaosRegenInt){ clearInterval(chaosRegenInt); chaosRegenInt=null; } // reset scale/mirror
+  try{ if(typeof floor!=='undefined' && floor) floor.material.color?.setHex?.(0xffffff); }catch(e){}
+  try{ document.body.classList.remove('iceFloor'); }catch(e){}
+  try { player.group?.scale?.set(1,1,1); player.scale=1; } catch(e){}
+  try { player.group?.traverse(o=>{ if(o.isMesh && o.material){ o.material.opacity=1; o.material.transparent=false; }}); } catch(e){}
   try { if(window._mirrorOn){ document.getElementById('gameCanvas')?.style.removeProperty('transform'); window._mirrorOn=false; } }catch(e){}
   try{ for(const rp of net.players.values()) if(rp.tag) rp.tag.visible=true; }catch(e){}
 }
@@ -2670,7 +2694,9 @@ function chaosBouncy(){ return chaosHas('BOUNCY SHOTS'); }
 function chaosTiny(){ return chaosHas('TINY TERROR'); }
 function chaosGiant(){ return chaosHas('GIANT SLAYER'); }
 function chaosMirror(){ return chaosHas('MIRROR WORLD'); }
-function chaosSpeedMulExtra(){ let m=1; if(chaosHas('TINY TERROR')) m*=1.1; if(chaosHas('GIANT SLAYER')) m*=0.85; if(chaosHas('SLOW MO')) m*=0.45; return m; }
+function chaosSpeedMulExtra(){ let m=1; if(chaosHas('TINY TERROR')) m*=1.1; if(chaosHas('GIANT SLAYER')) m*=0.85; if(chaosHas('TITAN')) m*=0.92; if(chaosHas('SLOW MO')) m*=0.45; return m; }
+function chaosMaxHp(modStr){ const s = modStr || net.chaosMod || ''; let hp=100; if(s.includes('TITAN')) hp+=50; if(s.includes('GLASS CANNON')) hp-=50; return hp; }
+function chaosScale(){ if(chaosHas('TINY TERROR')) return 0.58; if(chaosHas('GIANT SLAYER')) return 1.65; if(chaosHas('TITAN')) return 1.32; return 1; }
 function updateGhostTags(){ const hide=chaosGhost(); for(const rp of net.players.values()){ try{ if(rp.tag) rp.tag.visible=!hide; }catch(e){} } }
 
 // legacy alias
@@ -3424,19 +3450,33 @@ function stepPlayerShots(dt){
     const wall = castWorld(from, _psDir, seg + 0.16);
     let hitAt = null;
     if (wall < seg + 0.15){
-      if (chaosBouncy() && ps.bounces!==0){
-        // BOUNCY SHOTS: reflect once instead of exploding
-        if (ps.bounces==null) ps.bounces=1;
+      if (chaosBouncy()){
+        if (ps.bounces==null) ps.bounces=3; // allow 3 bounces for proper visual
         if (ps.bounces>0){
-          // crude reflect: invert vel normal approx
-          const n=castWorldNormal(from, _psDir); // fallback to vel reflect
-          ps.vel.reflect(n||new THREE.Vector3(0,1,0)).multiplyScalar(0.92);
+          const hitPos = from.clone().addScaledVector(_psDir, Math.max(0, wall - 0.02));
+          try{ spawnSparks(hitPos, 0x66ffe0, 10); SFX.ricochet?.(); }catch(e){}
+          // reflect
+          const n=castWorldNormal(from, _psDir);
+          ps.vel.reflect(n||new THREE.Vector3(0,1,0)).multiplyScalar(0.88);
           ps.bounces--;
-          hitAt=null; // don't explode, continue
+          // nudge away from wall so next frame not stuck
+          from.copy(hitPos).addScaledVector(ps.vel.clone().normalize(), 0.12);
+          hitAt=null;
         } else hitAt = from.clone().addScaledVector(_psDir, Math.max(0, wall - 0.02));
       } else hitAt = from.clone().addScaledVector(_psDir, Math.max(0, wall - 0.02));
     } else if ((from.y && ps.vel.y < 0) && (from.y + ps.vel.y * dt) <= 0.12){
-      hitAt = from.clone(); hitAt.y = 0.1;                       // the floor counts as a face
+      if (chaosBouncy()){
+        if (ps.bounces==null) ps.bounces=3;
+        if (ps.bounces>0){
+          const hitPos = from.clone(); hitPos.y=0.15;
+          try{ spawnSparks(hitPos, 0xaaddff, 8); }catch(e){}
+          ps.vel.y = Math.abs(ps.vel.y)*0.72;
+          ps.vel.x *= 0.92; ps.vel.z *= 0.92;
+          ps.bounces--;
+          from.copy(hitPos).addScaledVector(new THREE.Vector3(0,1,0), 0.12);
+          hitAt=null;
+        } else { hitAt = from.clone(); hitAt.y = 0.1; }
+      } else hitAt = from.clone(); hitAt.y = 0.1;                       // the floor counts as a face
     } else if (ps.visual){
       // mirrored ordnance detonates on bodies too (purely cosmetic here)
       for (const e of enemies){
@@ -3471,8 +3511,9 @@ function stepPlayerShots(dt){
       if (ps.visual) explodeVisualShot(ps, hitAt); else explodePlayerShot(ps, hitAt);
       scene.remove(ps.mesh); ps.mesh.geometry.dispose(); ps.mesh.material.dispose();
       playerShots.splice(i, 1);
-    } else if (Math.random() < 0.55){
-      const mat = new THREE.MeshBasicMaterial({ color: ps.kind === 'plasma' ? 0x66ffe0 : (SHOT_STYLE[ps.kind] || SHOT_STYLE.gl).color, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false });
+    } else if (Math.random() < 0.65){
+      const isBouncy = chaosBouncy();
+      const mat = new THREE.MeshBasicMaterial({ color: isBouncy ? 0x66ffe0 : (ps.kind === 'plasma' ? 0x66ffe0 : (SHOT_STYLE[ps.kind] || SHOT_STYLE.gl).color), transparent:true, opacity: isBouncy ? 0.92 : 0.6, blending:THREE.AdditiveBlending, depthWrite:false });
       const m = new THREE.Mesh(sparkGeo, mat); m.position.copy(ps.mesh.position); scene.add(m);
       particles.push({ mesh:m, vel:new THREE.Vector3(rand(-0.4, 0.4), rand(-0.4, 0.4), rand(-0.4, 0.4)), life:rand(0.15, 0.3), maxLife:0.3, grav:0, type:'spark' });
     }
@@ -5054,7 +5095,7 @@ function connectNet(){
             // restore local player appearance to what you had equipped before infection
             try { applyLocalSkinAppearance(); } catch(e){}
             // zombies were faster / had less HP — restore defaults
-            player.maxHp = chaosHas('TITAN')?150:100; if (player.hp > player.maxHp) player.hp = player.maxHp; updateHealthHUD(); updateAmmoHUD();
+            { const want=isChaos()?chaosMaxHp():100; player.maxHp=want; if(player.hp>want) player.hp=want; updateHealthHUD(); updateAmmoHUD(); }
             if (knifeLocked() && !isKnifeFight() && !isInfect()){ /* keep blade if golden etc */ }
           }
         }
@@ -5406,7 +5447,7 @@ function connectNet(){
           applyJuggSkin();
           if (net.isJuggernaut){ const hp=currentJuggHp(); player.maxHp=hp; player.hp=hp; updateHealthHUD(); showBanner('YOU ARE THE JUGGERNAUT '+hp+'HP'); SFX.kill(); }
           else {
-            player.maxHp=chaosHas('TITAN')?150:100; if(player.hp> player.maxHp) player.hp=player.maxHp; updateHealthHUD(); showBanner('HUNTER — KILL THE JUGGERNAUT');
+            { const want=isChaos()?chaosMaxHp():100; player.maxHp=want; if(player.hp>want) player.hp=want; updateHealthHUD(); } showBanner('HUNTER — KILL THE JUGGERNAUT');
             // died as juggernaut but still holding minigun — force proper hunter gun (backup or random)
             if (weaponIndex === JUGG_MG_INDEX){
               try { equipLadderTier(net.myScore||0, {quiet:true}); } catch(e){}
@@ -5530,7 +5571,7 @@ function respawnDMPlayer(silent=false){
   player.vel.set(0, 0, 0);
   // infection zombies have slightly less health; juggernaut HP 200+50*players; one-shot has 1HP (instant kill)
   if (isOneShot()){ player.maxHp = 1; } else if (isInfect() && net.infected){ player.maxHp = 80; } else if (isJugg() && net.isJuggernaut){ player.maxHp = currentJuggHp(); } else { player.maxHp = 100; }
-  if (chaosHas('TITAN')){ player.maxHp = 150; }
+  { const want=chaosMaxHp(); if(want!==player.maxHp){ player.maxHp=want; } }
   player.hp = player.maxHp;
   netSend({ t:'spawn' });
   S.dead = false;
@@ -6567,9 +6608,8 @@ function updatePlayer(dt, now){
   jumpPollPrev = jumpHeldNow;
   const grav = ( (mode==='solo' && S.mutator==='LOW GRAVITY') || chaosHas('LOW GRAVITY') ) ? 9 : 21;
   dt *= chaosTimeScale(); // SLOW MO 0.45x
-  // TITAN enforcement — ensure maxHp sticks even if other system reset it
-  if(chaosHas('TITAN') && player.maxHp!==150){ player.maxHp=150; if(player.hp<100) player.hp=Math.min(150, player.hp+50); updateHealthHUD(); }
-  if(!chaosHas('TITAN') && player.maxHp===150){ player.maxHp=100; if(player.hp>100) player.hp=100; updateHealthHUD(); }
+  // TITAN/GLASS enforcement — unified maxHp that sticks even if other system reset it
+  { const want=chaosMaxHp(); if(player.maxHp!==want){ const prev=player.maxHp; player.maxHp=want; if(want>prev) player.hp=Math.min(want, player.hp+(want-prev)); else if(player.hp>want) player.hp=want; updateHealthHUD(); } }
   player.vel.y -= grav * dt;
   player.jumpBufferT = Math.max(0, (player.jumpBufferT || 0) - dt);
   if (player.grounded){ player.coyoteT = 0.12; player.airJumpsUsed = 0; }
@@ -6636,8 +6676,8 @@ function updatePlayer(dt, now){
     player.bobT = lerp(player.bobT, Math.round(player.bobT / Math.PI) * Math.PI, dt*8);
   }
 
-  // health regen — disabled in Infection (no regen for survivors)
-  if (!isInfect() && now - player.lastDamage > 4500 && player.hp < player.maxHp && player.hp > 0){
+  // health regen — disabled in Infection + during HEALTH DRAIN chaos
+  if (!isInfect() && !chaosHas('HEALTH DRAIN') && now - player.lastDamage > 4500 && player.hp < player.maxHp && player.hp > 0){
     player.hp = Math.min(player.maxHp, player.hp + 16 * dt);
     updateHealthHUD();
   }
